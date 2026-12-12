@@ -199,15 +199,22 @@ class MainWindow(QMainWindow):
         if token != self._request_token:
             return  # 过期结果（城市已切换），丢弃
 
-        if result.error:
+        if result.error and not result.from_cache:
             kind = result.error_kind
             if kind == "anti_bot":
                 icon, title = "🛡️", "访问被限制"
+                detail = (
+                    f"{result.error}\n\n"
+                    "建议：稍等几分钟再点「刷新」，或切换其他城市；"
+                    "如果您之前加载过该城市，会自动展示本地缓存。"
+                )
             elif kind == "parse":
                 icon, title = "🧩", "页面解析失败"
+                detail = result.error
             else:
                 icon, title = "📡", "网络连接失败"
-            self._show_message(icon, title, result.error)
+                detail = result.error
+            self._show_message(icon, title, detail)
             self.statusBar().showMessage(title)
             return
 
@@ -222,9 +229,15 @@ class MainWindow(QMainWindow):
 
         self._render_movies(result.movies)
         self._stack.setCurrentIndex(0)
-        self.statusBar().showMessage(
-            f"「{city}」共 {len(result.movies)} 部热映电影"
-        )
+        if result.from_cache:
+            self.statusBar().showMessage(
+                f"「{city}」访问受限，已展示本地缓存（{result.cache_time}，"
+                f"{len(result.movies)} 部）。稍后可点「刷新」重试"
+            )
+        else:
+            self.statusBar().showMessage(
+                f"「{city}」共 {len(result.movies)} 部热映电影"
+            )
 
     # ==================================================================
     # 网格渲染

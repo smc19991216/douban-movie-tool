@@ -4,16 +4,26 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+env/
 .env
 .env.local
 
-# 海报缓存
+# 缓存（海报 / 城市列表）
 .cache/
 
-# PyInstaller
+# PyInstaller 打包产物
 build/
 dist/
 *.spec.bak
+*.manifest
+*.toc
+
+# 测试 / 工具缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
 
 # IDE / OS
 .idea/

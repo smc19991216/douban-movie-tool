@@ -61,10 +61,15 @@ class FetchResult:
     is_empty: bool = False
     parse_failed: bool = False
     anti_bot: bool = False
+    # 访问受限时降级展示的本地缓存数据
+    from_cache: bool = False
+    cache_time: str = ""
 
     @property
     def ok(self) -> bool:
-        """是否成功拿到数据。"""
+        """是否拿到可展示的数据（含降级缓存）。"""
+        if self.from_cache:
+            return bool(self.movies)
         return not self.error and not self.is_empty and not self.parse_failed
 
     @property
