@@ -29,7 +29,7 @@ from widgets.loading_overlay import LoadingOverlay
 from widgets.message_view import MessageView
 from widgets.movie_card import MovieCard
 from widgets.poster_loader import PosterLoader
-from workers.workers import MovieFetchWorker
+from workers.workers import DetailSummaryWorker, MovieFetchWorker
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +143,9 @@ class MainWindow(QMainWindow):
         self._refresh_btn.clicked.connect(
             lambda: self._load_city(self._city_combo.currentText())
         )
+        self._poster_loader.poster_loading.connect(self._on_poster_loading)
         self._poster_loader.poster_ready.connect(self._on_poster_ready)
+        self._poster_loader.poster_failed.connect(self._on_poster_failed)
 
         # 搜索防抖：停止输入 250ms 后再过滤
         self._search_timer = QTimer(self)
@@ -232,6 +234,11 @@ class MainWindow(QMainWindow):
             card = MovieCard(movie)
             card.clicked.connect(self._open_detail)
             self._cards.append(card)
+            # 海报：命中缓存立即显示，否则排队异步下载
+            if movie.poster:
+                cached = self._poster_loader.request(movie.poster)
+                if cached is not None:
+                    card.set_poster(cached)
         self._relayout_grid()
 
     def _clear_grid(self) -> None:
@@ -262,11 +269,24 @@ class MainWindow(QMainWindow):
             self._resize_timer.start()
         return super().eventFilter(obj, event)
 
+    def _on_poster_loading(self, url: str) -> None:
+        """海报开始下载：及时刷新卡片状态。"""
+        for card in self._cards:
+            if card.movie.poster == url:
+                card.set_poster_loading()
+
     def _on_poster_ready(self, url: str, pixmap: QPixmap) -> None:
         """海报下载完成后刷新对应卡片。"""
         for card in self._cards:
             if card.movie.poster == url:
                 card.set_poster(pixmap)
+
+    def _on_poster_failed(self, url: str) -> None:
+        """海报加载失败（含防盗链拦截）：回退到占位图。"""
+        for card in self._cards:
+            if card.movie.poster == url:
+                card.set_poster_failed()
+        logger.info("海报加载失败，已回退占位：%s", url)
 
     # ==================================================================
     # 搜索
@@ -302,10 +322,10 @@ class MainWindow(QMainWindow):
     # 详情弹窗
     # ==================================================================
     def _open_detail(self, movie: Movie) -> None:
-        """打开详情弹窗，并异步补上海报。"""
+        """打开详情弹窗：异步补上海报，并按详情链接单独请求剧情简介。"""
         dialog = MovieDetailDialog(movie, self)
 
-        # 海报已有缓存则直接显示，否则等下载完成
+        # ---------- 海报 ----------
         pixmap = self._poster_loader.request(movie.poster) if movie.poster else None
         if pixmap is not None:
             dialog.set_poster(pixmap)
@@ -314,20 +334,55 @@ class MainWindow(QMainWindow):
                 if url == movie.poster:
                     dialog.set_poster(pm)
 
+            def _failed(url: str) -> None:
+                # 防盗链等失败场景：保留「暂无海报」占位
+                if url == movie.poster:
+                    logger.info("详情海报加载失败：%s", url)
+
             self._poster_loader.poster_ready.connect(_fill)
-            dialog.finished.connect(
-                lambda _: self._safe_disconnect(self._poster_loader.poster_ready, _fill)
-            )
+            self._poster_loader.poster_failed.connect(_failed)
+            dialog.finished.connect(lambda _: self._disconnect_detail_signals(_fill, _failed))
+
+        # ---------- 剧情简介 ----------
+        self._summary_worker: DetailSummaryWorker | None = None
+        if movie.summary:
+            dialog.set_summary(movie.summary)
+        elif movie.detail_url:
+            dialog.set_summary_loading()
+            worker = DetailSummaryWorker(self._service, movie, self)
+            closed = {"value": False}
+            dialog.finished.connect(lambda _: closed.__setitem__("value", True))
+
+            def _on_summary(summary: str) -> None:
+                # 弹窗已关闭则丢弃结果，避免操作已销毁的控件
+                if closed["value"]:
+                    return
+                dialog.set_summary(summary)
+                dialog.scroll_summary_to_top()
+
+            worker.finished_ok.connect(_on_summary)
+            self._summary_worker = worker
+            worker.start()
+        else:
+            dialog.set_summary_unavailable()
 
         dialog.exec()
 
-    @staticmethod
-    def _safe_disconnect(signal, slot) -> None:
-        """安全断开信号，避免重复断开抛异常。"""
-        try:
-            signal.disconnect(slot)
-        except TypeError:
-            pass
+        # 弹窗关闭：等待简介线程结束，避免悬空回调
+        if self._summary_worker is not None:
+            self._summary_worker.wait(3000)
+            self._summary_worker = None
+
+    def _disconnect_detail_signals(self, *slots) -> None:
+        """详情弹窗关闭后断开临时信号。"""
+        for signal, slot in (
+            (self._poster_loader.poster_ready, slots[0]),
+            (self._poster_loader.poster_failed, slots[1]),
+        ):
+            try:
+                signal.disconnect(slot)
+            except TypeError:
+                pass
 
     # ==================================================================
     # 辅助

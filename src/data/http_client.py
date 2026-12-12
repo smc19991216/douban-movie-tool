@@ -33,6 +33,9 @@ _ANTI_BOT_MARKERS = (
     "sec.douban.com",
     "captcha",
     "robot check",
+    # 详情页被拦截时会返回一个「载入中 ...」的跳转页
+    "载入中",
+    "/c\" method=\"post\"",
 )
 
 
@@ -70,9 +73,14 @@ class HttpClient:
     # ------------------------------------------------------------------
     # 内部工具
     # ------------------------------------------------------------------
-    def _headers(self, referer: str) -> dict[str, str]:
-        """构造模拟浏览器的请求头。"""
-        return {
+    def _headers(self, referer: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+        """构造模拟浏览器的请求头。
+
+        Args:
+            referer: Referer 头。
+            extra:   额外请求头（如图片请求需要的 Accept）。
+        """
+        headers = {
             "User-Agent": random_user_agent(),
             "Accept": (
                 "text/html,application/xhtml+xml,application/xml;"
@@ -86,6 +94,9 @@ class HttpClient:
             "Sec-Fetch-Mode": "navigate",
             "Sec-Fetch-Site": "same-origin",
         }
+        if extra:
+            headers.update(extra)
+        return headers
 
     @staticmethod
     def _is_anti_bot(text: str) -> bool:
@@ -126,9 +137,26 @@ class HttpClient:
         *,
         referer: str = "",
         timeout: int = REQUEST_TIMEOUT,
+        extra_headers: dict[str, str] | None = None,
+        polite_delay: bool = True,
     ) -> HttpResult:
-        """获取二进制内容（用于下载海报图片）。"""
-        return self._request(url, referer=referer, timeout=timeout, as_bytes=True)
+        """获取二进制内容（用于下载海报图片）。
+
+        Args:
+            url:           图片地址。
+            referer:       Referer 头，默认豆瓣首页；防盗链要求必须带。
+            timeout:       超时时间（秒）。
+            extra_headers: 额外请求头（Accept / Sec-Fetch-Dest 等）。
+            polite_delay:  是否在请求前随机延时。
+        """
+        return self._request(
+            url,
+            referer=referer,
+            timeout=timeout,
+            as_bytes=True,
+            extra=extra_headers,
+            polite_delay=polite_delay,
+        )
 
     def close(self) -> None:
         """释放会话资源。"""
@@ -144,14 +172,17 @@ class HttpClient:
         referer: str,
         timeout: int,
         as_bytes: bool,
+        extra: dict[str, str] | None = None,
+        polite_delay: bool = True,
     ) -> HttpResult:
         """执行一次请求并分类处理所有异常。"""
-        self._polite_delay()
+        if polite_delay:
+            self._polite_delay()
         logger.debug("GET %s", url)
 
         try:
             resp = self._session.get(
-                url, headers=self._headers(referer), timeout=timeout
+                url, headers=self._headers(referer, extra), timeout=timeout
             )
         except requests.Timeout:
             return HttpResult(

@@ -238,6 +238,11 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     font-size: 13px;
     line-height: 1.8;
 }
+#DetailSummaryLoading {
+    color: #8b93a1;
+    font-size: 13px;
+    font-style: italic;
+}
 #DetailScroll {
     background-color: #1e222b;
     border: 1px solid #262b36;

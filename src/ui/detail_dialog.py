@@ -14,7 +14,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from config import TEXT_NO_POSTER, TEXT_NO_RATING, TEXT_NO_SUMMARY
+from config import (
+    TEXT_LOADING_SUMMARY,
+    TEXT_NO_POSTER,
+    TEXT_NO_RATING,
+    TEXT_NO_SUMMARY,
+)
 from models import Movie
 
 POSTER_WIDTH = 200
@@ -98,7 +103,7 @@ class MovieDetailDialog(QDialog):
         container_layout = QVBoxLayout(container)
         container_layout.setContentsMargins(4, 4, 12, 4)
         container_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        summary = QLabel(self._movie.summary or TEXT_NO_SUMMARY)
+        summary = QLabel(self._movie.summary or TEXT_LOADING_SUMMARY)
         summary.setObjectName("DetailSummary")
         summary.setWordWrap(True)
         summary.setAlignment(
@@ -107,6 +112,41 @@ class MovieDetailDialog(QDialog):
         container_layout.addWidget(summary)
         scroll.setWidget(container)
         root.addWidget(scroll, stretch=1)
+        self._summary_label = summary
+        self._summary_scroll = scroll
+
+    # ------------------------------------------------------------------
+    # 剧情简介状态
+    # ------------------------------------------------------------------
+    def set_summary_loading(self) -> None:
+        """显示简介加载中状态。"""
+        self._summary_label.setObjectName("DetailSummaryLoading")
+        self._summary_label.setText(TEXT_LOADING_SUMMARY)
+        self._repolish()
+
+    def set_summary(self, summary: str) -> None:
+        """展示解析到的剧情简介。"""
+        if not summary:
+            self.set_summary_unavailable()
+            return
+        self._summary_label.setObjectName("DetailSummary")
+        self._summary_label.setText(summary)
+        self._repolish()
+
+    def set_summary_unavailable(self) -> None:
+        """详情页解析失败：显示「暂无剧情简介」。"""
+        self._summary_label.setObjectName("DetailSummary")
+        self._summary_label.setText(TEXT_NO_SUMMARY)
+        self._repolish()
+
+    def scroll_summary_to_top(self) -> None:
+        """简介滚动区域回到顶部。"""
+        self._summary_scroll.verticalScrollBar().setValue(0)
+
+    def _repolish(self) -> None:
+        """对象名变化后重新应用样式。"""
+        self._summary_label.style().unpolish(self._summary_label)
+        self._summary_label.style().polish(self._summary_label)
 
     # ------------------------------------------------------------------
     def set_poster(self, pixmap: QPixmap) -> None:

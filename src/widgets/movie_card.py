@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
-from config import TEXT_NO_POSTER, TEXT_NO_RATING
+from config import TEXT_LOADING_POSTER, TEXT_NO_POSTER, TEXT_NO_RATING
 from models import Movie
 
 # 海报展示区域尺寸
@@ -26,6 +26,7 @@ class MovieCard(QFrame):
     def __init__(self, movie: Movie, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._movie = movie
+        self._has_poster = False
         self._build_ui()
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -43,8 +44,10 @@ class MovieCard(QFrame):
         layout.setContentsMargins(12, 12, 12, 14)
         layout.setSpacing(8)
 
-        # 海报
-        self.poster_label = QLabel(TEXT_NO_POSTER)
+        # 海报：有地址时先显示「加载中」，下载失败再回退「暂无海报」
+        self.poster_label = QLabel(
+            TEXT_LOADING_POSTER if self._movie.poster else TEXT_NO_POSTER
+        )
         self.poster_label.setObjectName("CardPoster")
         self.poster_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.poster_label.setFixedSize(POSTER_WIDTH, POSTER_HEIGHT)
@@ -73,6 +76,19 @@ class MovieCard(QFrame):
         layout.addWidget(self.rating_label)
 
     # ------------------------------------------------------------------
+    def set_poster_loading(self) -> None:
+        """显示海报加载中状态（已有图片时不覆盖）。"""
+        if self._has_poster:
+            return
+        self.poster_label.setText(TEXT_LOADING_POSTER)
+
+    def set_poster_failed(self) -> None:
+        """海报加载失败：回退到「暂无海报」占位。"""
+        if self._has_poster:
+            return
+        self.poster_label.clear()
+        self.poster_label.setText(TEXT_NO_POSTER)
+
     def set_poster(self, pixmap: QPixmap) -> None:
         """设置海报图片（等比裁剪填充展示区）。"""
         scaled = pixmap.scaled(
@@ -88,6 +104,7 @@ class MovieCard(QFrame):
         )
         self.poster_label.setText("")
         self.poster_label.setPixmap(cropped)
+        self._has_poster = True
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt 命名
         """左键释放时发出点击信号。"""
