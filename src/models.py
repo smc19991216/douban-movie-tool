@@ -1,24 +1,65 @@
-"""电影数据模型。
-
-仅供学习演示；抓取字段随网页结构变化，结果不稳定。
-"""
+"""数据模型层：纯数据类，不依赖任何 UI 或网络库。"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
-
-from PySide6.QtGui import QPixmap
 
 
 @dataclass
 class Movie:
-    """单部电影的展示 / 抓取数据。"""
+    """一部电影的数据。
+
+    Attributes:
+        title:      电影名称。
+        rating:     评分文本（如 "8.5"），为空表示暂无评分。
+        poster:     海报图片地址，为空表示暂无海报。
+        summary:    剧情简介，可为空。
+        detail_url: 详情页地址（可选）。
+        director:   导演信息（来自热映列表）。
+        actors:     主演信息（来自热映列表）。
+        genres:     类型信息（来自热映列表）。
+        release:    上映日期（来自热映列表）。
+    """
 
     title: str
-    score: str = "暂无评分"
-    poster_url: str = ""
+    rating: str = ""
+    poster: str = ""
+    summary: str = ""
     detail_url: str = ""
-    description: str = ""
-    # UI 层缓存的海报像素，不参与网络序列化
-    poster_pixmap: Optional[QPixmap] = field(default=None, repr=False, compare=False)
+    director: str = ""
+    actors: str = ""
+    genres: str = ""
+    release: str = ""
+
+    def info_line(self) -> str:
+        """拼装一行简要信息（导演 / 主演 / 类型），空字段自动跳过。"""
+        parts: list[str] = []
+        if self.director:
+            parts.append(f"导演：{self.director}")
+        if self.actors:
+            parts.append(f"主演：{self.actors}")
+        if self.genres:
+            parts.append(f"类型：{self.genres}")
+        if self.release:
+            parts.append(f"上映：{self.release}")
+        return "  |  ".join(parts)
+
+
+@dataclass
+class FetchResult:
+    """一次数据请求的结果。
+
+    Attributes:
+        movies:   电影列表（成功时非空）。
+        error:    面向用户的友好错误文案；为空表示成功。
+        is_empty: 请求成功但数据为空。
+    """
+
+    movies: list[Movie] = field(default_factory=list)
+    error: str = ""
+    is_empty: bool = False
+
+    @property
+    def ok(self) -> bool:
+        """是否成功拿到数据。"""
+        return not self.error and not self.is_empty

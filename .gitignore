@@ -7,6 +7,9 @@ venv/
 .env
 .env.local
 
+# 海报缓存
+.cache/
+
 # PyInstaller
 build/
 dist/

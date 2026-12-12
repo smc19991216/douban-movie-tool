@@ -1,8 +1,4 @@
-pyside6
+PyQt6
 requests
 beautifulsoup4
-langgraph
-langchain
-langchain-openai
-openai
 pyinstaller
