@@ -10,48 +10,37 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all
-
-block_cipher = None
-
 ROOT = Path(SPECPATH).resolve()
 SRC = ROOT / "src"
 
-pyside_datas, pyside_binaries, pyside_hidden = collect_all("PySide6")
-bs4_datas, bs4_binaries, bs4_hidden = collect_all("bs4")
-
-# LangGraph / LangChain 可能含动态导入，尽量收集
-try:
-    lg_datas, lg_binaries, lg_hidden = collect_all("langgraph")
-except Exception:
-    lg_datas, lg_binaries, lg_hidden = [], [], []
-try:
-    lco_datas, lco_binaries, lco_hidden = collect_all("langchain_openai")
-except Exception:
-    lco_datas, lco_binaries, lco_hidden = [], [], []
-
 a = Analysis(
     [str(SRC / "main.py")],
-    pathex=[str(SRC), str(ROOT)],
-    binaries=pyside_binaries + bs4_binaries + lg_binaries + lco_binaries,
-    datas=pyside_datas + bs4_datas + lg_datas + lco_datas,
+    pathex=[str(SRC)],
+    binaries=[],
+    datas=[],
     hiddenimports=[
+        # 项目模块（按包逐个声明，避免动态导入漏收集）
         "config",
         "models",
         "paths",
-        "service",
-        "service.movie_service",
-        "service.http_client",
-        "service.movie_urls",
-        "thread",
-        "thread.movie_thread",
+        "data",
+        "data.http_client",
+        "data.parser",
+        "data.repository",
+        "services",
+        "services.movie_service",
         "ui",
         "ui.main_window",
-        "graph",
-        "graph.state",
-        "graph.nodes",
-        "graph.workflow",
-        "graph.llm_extract",
+        "ui.detail_dialog",
+        "ui.styles",
+        "widgets",
+        "widgets.movie_card",
+        "widgets.loading_overlay",
+        "widgets.message_view",
+        "widgets.poster_loader",
+        "workers",
+        "workers.workers",
+        # 第三方依赖
         "requests",
         "urllib3",
         "certifi",
@@ -59,35 +48,20 @@ a = Analysis(
         "idna",
         "bs4",
         "soupsieve",
-        "langgraph",
-        "langgraph.graph",
-        "langchain",
-        "langchain_openai",
-        "langchain_core",
-        "openai",
-        "pydantic",
-        *pyside_hidden,
-        *bs4_hidden,
-        *lg_hidden,
-        *lco_hidden,
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[],
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
     noarchive=False,
 )
 
-pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+pyz = PYZ(a.pure, a.zipped_data)
 
 exe = EXE(
     pyz,
     a.scripts,
     a.binaries,
-    a.zipfiles,
     a.datas,
     [],
     name="豆瓣热映电影工具",

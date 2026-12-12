@@ -1,58 +1,79 @@
-"""全局配置。
+"""全局配置：网络参数、城市列表、占位文案等常量。
 
-切换 USE_DEMO_DATA 即可在演示数据与真实抓取（LangGraph）之间切换。
-打包后的 exe 同样读取此开关（改完后需重新打包才生效）。
-API Key 优先读环境变量，避免把密钥写进仓库。
+所有可调参数集中在此，便于统一修改。
 """
 
 from __future__ import annotations
 
-import os
-
-# True：使用内置演示数据，不走 LangGraph / 网络 / LLM（联调 UI）
-# False：走 LangGraph 编排（请求 → 重试 → LLM 结构化提取）
-USE_DEMO_DATA = True
-
-# HTTP：单次超时；图内最多再重试 MAX_RETRIES 次（合计 MAX_RETRIES+1 次尝试）
-REQUEST_TIMEOUT = 15
-MAX_RETRIES = 2
-
-# 请求前随机延时区间（秒）：1～3 秒
-DELAY_RANGE = (1.0, 3.0)
-
-# 列表页卡片网格列数
-CARD_COLUMNS = 4
-
-# 解析字段缺失时的友好占位
-PLACEHOLDER_TITLE = "暂无片名"
-PLACEHOLDER_SCORE = "暂无评分"
-PLACEHOLDER_SUMMARY = "暂无简介"
+import random
 
 # ---------------------------------------------------------------------------
-# LLM（OpenAI 兼容：官方 OpenAI 或 DeepSeek）
+# 应用信息
 # ---------------------------------------------------------------------------
+APP_NAME = "豆瓣热映电影"
+APP_VERSION = "1.0.0"
 
-# "deepseek" | "openai"
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "deepseek").strip().lower()
+# ---------------------------------------------------------------------------
+# 网络配置
+# ---------------------------------------------------------------------------
+# 单次请求超时时间（秒）
+REQUEST_TIMEOUT = 12
+# 请求间隔区间（秒），模拟正常用户浏览节奏，避免高频请求
+DELAY_RANGE = (0.8, 2.0)
+# 失败后的最大重试次数（不含首次请求）
+MAX_RETRIES = 1
+# 重试前的等待时间（秒）
+RETRY_WAIT = 2.0
+# 海报下载超时时间（秒）
+IMAGE_TIMEOUT = 15
 
-# DeepSeek：https://api.deepseek.com ；OpenAI：可留空用官方默认
-LLM_BASE_URL = os.getenv(
-    "LLM_BASE_URL",
-    "https://api.deepseek.com" if LLM_PROVIDER == "deepseek" else "",
-).strip()
+# 豆瓣根域名
+DOUBAN_MOVIE_BASE = "https://movie.douban.com"
 
-LLM_MODEL = os.getenv(
-    "LLM_MODEL",
-    "deepseek-chat" if LLM_PROVIDER == "deepseek" else "gpt-4o-mini",
-).strip()
+# 浏览器 User-Agent 池：每次请求随机挑选一个，模拟真实浏览器
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+]
 
-# 优先 DEEPSEEK_API_KEY / OPENAI_API_KEY，其次通用 LLM_API_KEY
-LLM_API_KEY = (
-    os.getenv("DEEPSEEK_API_KEY")
-    or os.getenv("OPENAI_API_KEY")
-    or os.getenv("LLM_API_KEY")
-    or ""
-).strip()
 
-# 送给 LLM 的 HTML 文本上限（字符），避免超上下文
-LLM_HTML_MAX_CHARS = 28000
+def random_user_agent() -> str:
+    """随机返回一个浏览器 User-Agent。"""
+    return random.choice(USER_AGENTS)
+
+
+# ---------------------------------------------------------------------------
+# 城市配置
+# ---------------------------------------------------------------------------
+# 默认城市
+DEFAULT_CITY = "北京"
+
+# 城市名 -> 豆瓣城市站点 slug（用于拼热映页 URL）
+CITY_SLUGS: dict[str, str] = {
+    "北京": "beijing",
+    "上海": "shanghai",
+    "广州": "guangzhou",
+    "深圳": "shenzhen",
+    "杭州": "hangzhou",
+    "成都": "chengdu",
+    "武汉": "wuhan",
+    "南京": "nanjing",
+    "重庆": "chongqing",
+    "西安": "xian",
+}
+
+# 下拉框中的城市顺序
+CITY_LIST: list[str] = list(CITY_SLUGS)
+
+
+# ---------------------------------------------------------------------------
+# 界面占位文案
+# ---------------------------------------------------------------------------
+TEXT_NO_POSTER = "暂无海报"
+TEXT_NO_RATING = "暂无评分"
+TEXT_NO_SUMMARY = "暂无剧情简介"
