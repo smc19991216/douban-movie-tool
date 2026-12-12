@@ -16,6 +16,7 @@ import requests
 from config import (
     DELAY_RANGE,
     DOUBAN_MOVIE_BASE,
+    MOBILE_USER_AGENT,
     REQUEST_TIMEOUT,
     random_user_agent,
 )
@@ -25,7 +26,9 @@ logger = logging.getLogger(__name__)
 # 触发反爬的常见状态码
 _ANTI_BOT_STATUS = {403, 418, 429, 503}
 
-# 页面中出现这些关键字，说明返回的是验证码 / 拦截页
+# 页面中出现这些关键字，说明返回的是验证码 / 拦截页。
+# 注意：「载入中」这种通用文案在正常页面也可能出现，不能作为拦截特征；
+# 豆瓣的 PoW 拦截页是一个 POST 到 /c 的表单，带有 tok / cha / sol 字段。
 _ANTI_BOT_MARKERS = (
     "检测到有异常请求",
     "请先登录",
@@ -33,9 +36,9 @@ _ANTI_BOT_MARKERS = (
     "sec.douban.com",
     "captcha",
     "robot check",
-    # 详情页被拦截时会返回一个「载入中 ...」的跳转页
-    "载入中",
-    "/c\" method=\"post\"",
+    'id="sec" method="post"',
+    'name="cha"',
+    'name="tok"',
 )
 
 
@@ -52,6 +55,7 @@ class HttpResult:
     content: str | bytes | None = None
     error: str = ""
     status: int = 0
+    anti_bot: bool = False
 
     @property
     def ok(self) -> bool:
@@ -73,15 +77,17 @@ class HttpClient:
     # ------------------------------------------------------------------
     # 内部工具
     # ------------------------------------------------------------------
-    def _headers(self, referer: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+    def _headers(self, url: str, referer: str, extra: dict[str, str] | None = None) -> dict[str, str]:
         """构造模拟浏览器的请求头。
 
         Args:
+            url:     请求地址（移动端站点使用移动端 UA）。
             referer: Referer 头。
             extra:   额外请求头（如图片请求需要的 Accept）。
         """
+        ua = MOBILE_USER_AGENT if "m.douban.com" in url else random_user_agent()
         headers = {
-            "User-Agent": random_user_agent(),
+            "User-Agent": ua,
             "Accept": (
                 "text/html,application/xhtml+xml,application/xml;"
                 "q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
@@ -131,6 +137,25 @@ class HttpClient:
         """
         return self._request(url, referer=referer, timeout=timeout, as_bytes=False)
 
+    def get_json(
+        self,
+        url: str,
+        *,
+        params: dict[str, str] | None = None,
+        referer: str = "",
+        timeout: int = REQUEST_TIMEOUT,
+    ) -> HttpResult:
+        """获取 JSON 接口内容（如 subject_suggest），成功时 content 为解析后的对象。"""
+        result = self._request(
+            url,
+            referer=referer,
+            timeout=timeout,
+            as_bytes=False,
+            params=params,
+            expect_json=True,
+        )
+        return result
+
     def get_bytes(
         self,
         url: str,
@@ -174,6 +199,8 @@ class HttpClient:
         as_bytes: bool,
         extra: dict[str, str] | None = None,
         polite_delay: bool = True,
+        params: dict[str, str] | None = None,
+        expect_json: bool = False,
     ) -> HttpResult:
         """执行一次请求并分类处理所有异常。"""
         if polite_delay:
@@ -182,7 +209,10 @@ class HttpClient:
 
         try:
             resp = self._session.get(
-                url, headers=self._headers(referer, extra), timeout=timeout
+                url,
+                params=params,
+                headers=self._headers(url, referer, extra),
+                timeout=timeout,
             )
         except requests.Timeout:
             return HttpResult(
@@ -204,6 +234,7 @@ class HttpClient:
                     "可能触发了反爬机制，请稍后再试。"
                 ),
                 status=resp.status_code,
+                anti_bot=True,
             )
 
         # 其它非 200
@@ -223,5 +254,14 @@ class HttpClient:
             return HttpResult(
                 error="豆瓣返回了验证码或异常访问提示，请稍后再试。",
                 status=resp.status_code,
+                anti_bot=True,
             )
+        if expect_json:
+            try:
+                return HttpResult(content=resp.json(), status=resp.status_code)
+            except ValueError:
+                return HttpResult(
+                    error="接口返回内容不是合法 JSON，可能被拦截或接口已变更。",
+                    status=resp.status_code,
+                )
         return HttpResult(content=html, status=resp.status_code)

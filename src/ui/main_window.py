@@ -141,7 +141,7 @@ class MainWindow(QMainWindow):
     def _connect_signals(self) -> None:
         self._city_combo.currentTextChanged.connect(self._on_city_changed)
         self._refresh_btn.clicked.connect(
-            lambda: self._load_city(self._city_combo.currentText())
+            lambda: self._load_city(self._city_combo.currentText(), force_refresh=True)
         )
         self._poster_loader.poster_loading.connect(self._on_poster_loading)
         self._poster_loader.poster_ready.connect(self._on_poster_ready)
@@ -164,7 +164,7 @@ class MainWindow(QMainWindow):
     # ==================================================================
     # 数据加载
     # ==================================================================
-    def _load_city(self, city: str) -> None:
+    def _load_city(self, city: str, force_refresh: bool = False) -> None:
         """发起某城市的数据请求（子线程）。"""
         if self._worker is not None and self._worker.isRunning():
             # 上一次请求还在进行，忽略本次（避免并发轰炸豆瓣）
@@ -185,7 +185,7 @@ class MainWindow(QMainWindow):
         self._refresh_btn.setEnabled(False)
         self.statusBar().showMessage(f"正在加载「{city}」…")
 
-        worker = MovieFetchWorker(self._service, city, self)
+        worker = MovieFetchWorker(self._service, city, self, force_refresh=force_refresh)
         worker.finished_ok.connect(lambda result, t=token, c=city: self._on_fetch_done(t, c, result))
         worker.finished.connect(self._on_worker_finished)
         self._worker = worker
@@ -200,12 +200,15 @@ class MainWindow(QMainWindow):
             return  # 过期结果（城市已切换），丢弃
 
         if result.error:
-            self._show_message(
-                "⚠️",
-                "获取数据失败",
-                result.error,
-            )
-            self.statusBar().showMessage("加载失败")
+            kind = result.error_kind
+            if kind == "anti_bot":
+                icon, title = "🛡️", "访问被限制"
+            elif kind == "parse":
+                icon, title = "🧩", "页面解析失败"
+            else:
+                icon, title = "📡", "网络连接失败"
+            self._show_message(icon, title, result.error)
+            self.statusBar().showMessage(title)
             return
 
         if result.is_empty or not result.movies:
@@ -292,7 +295,11 @@ class MainWindow(QMainWindow):
     # 搜索
     # ==================================================================
     def _apply_search(self) -> None:
-        """在当前城市数据范围内按关键字过滤。"""
+        """在当前城市数据范围内按关键字过滤。
+
+        无结果时不替换网格（否则用户回不到列表），
+        只在状态栏提示；清空关键字后自动恢复完整列表。
+        """
         if not self._service.current_movies:
             return  # 当前城市还没加载完成
 
@@ -300,13 +307,11 @@ class MainWindow(QMainWindow):
         matches = self._service.search(keyword)
 
         if not matches:
-            # 无匹配：保留网格页面，仅提示；清空关键字即可恢复
-            self._show_message(
-                "🔍",
-                "没有找到匹配的电影",
-                f"当前城市中没有名称包含「{keyword}」的电影，换个关键字试试。",
+            # 关键字非空且无结果：保留网格，仅提示
+            self._stack.setCurrentIndex(0)
+            self.statusBar().showMessage(
+                f"没有名称包含「{keyword}」的电影，清空搜索框可恢复列表"
             )
-            self.statusBar().showMessage("搜索无结果")
             return
 
         self._render_movies(matches)
@@ -347,7 +352,8 @@ class MainWindow(QMainWindow):
         self._summary_worker: DetailSummaryWorker | None = None
         if movie.summary:
             dialog.set_summary(movie.summary)
-        elif movie.detail_url:
+        elif movie.detail_url or movie.title:
+            # 没有详情链接时，服务层会用片名搜索详情页兜底
             dialog.set_summary_loading()
             worker = DetailSummaryWorker(self._service, movie, self)
             closed = {"value": False}

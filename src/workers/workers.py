@@ -28,14 +28,17 @@ class MovieFetchWorker(QThread):
 
     finished_ok = pyqtSignal(object)
 
-    def __init__(self, service: MovieService, city: str, parent=None) -> None:
+    def __init__(self, service: MovieService, city: str, parent=None, force_refresh: bool = False) -> None:
         super().__init__(parent)
         self._service = service
         self._city = city
+        self._force_refresh = force_refresh
 
     def run(self) -> None:  # noqa: D401 - QThread 入口
         try:
-            result: FetchResult = self._service.load_city(self._city)
+            result: FetchResult = self._service.load_city(
+                self._city, force_refresh=self._force_refresh
+            )
         except Exception as exc:  # 兜底，保证线程不会静默崩溃
             logger.exception("加载电影异常: %s", exc)
             result = FetchResult(error=f"加载失败：{exc}")
