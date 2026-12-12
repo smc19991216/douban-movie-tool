@@ -26,6 +26,8 @@ class MovieService:
         # 最近一次拉取的城市与结果
         self._city: str = ""
         self._movies: list[Movie] = []
+        # 详情简介缓存：key 为详情链接或片名
+        self._summary_cache: dict[str, str] = {}
 
     def close(self) -> None:
         """释放资源。"""
@@ -54,6 +56,26 @@ class MovieService:
             self._city = city
             self._movies = result.movies
         return result
+
+    def fetch_summary(self, movie: Movie) -> str:
+        """获取电影剧情简介（缓存，避免重复请求）。
+
+        Args:
+            movie: 电影数据。
+
+        Returns:
+            简介文本；失败时返回空字符串。
+        """
+        key = movie.detail_url or movie.title
+        if key in self._summary_cache:
+            return self._summary_cache[key]
+
+        summary = self._repo.fetch_detail_summary(
+            movie.detail_url, city=self._city
+        )
+        if summary:
+            self._summary_cache[key] = summary
+        return summary
 
     def search(self, keyword: str) -> list[Movie]:
         """在当前城市已加载的数据中搜索电影。

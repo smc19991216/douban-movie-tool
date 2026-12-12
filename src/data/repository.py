@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import logging
 
-from config import CITY_SLUGS, DOUBAN_MOVIE_BASE, MAX_RETRIES, RETRY_WAIT
+from config import (CITY_SLUGS, DETAIL_TIMEOUT, DOUBAN_MOVIE_BASE, MAX_RETRIES, RETRY_WAIT)
 from data.http_client import HttpClient
-from data.parser import parse_nowplaying
+from data.parser import parse_detail, parse_nowplaying
 from models import FetchResult, Movie
 
 logger = logging.getLogger(__name__)
@@ -63,6 +63,33 @@ class MovieRepository:
             return FetchResult(movies=self._filter(movies))
 
         return FetchResult(error=last_error or "获取数据失败，请稍后重试。")
+
+    def fetch_detail_summary(self, detail_url: str, city: str = "") -> str:
+        """请求电影详情页并解析剧情简介。
+
+        Args:
+            detail_url: 详情页地址（来自热映列表）。
+            city:       当前城市，仅用于构造 Referer。
+
+        Returns:
+            剧情简介文本；请求失败或解析失败时返回空字符串。
+        """
+        if not detail_url:
+            return ""
+
+        referer = self.nowplaying_url(city) if city else DOUBAN_MOVIE_BASE + "/"
+        result = self._client.get_text(
+            detail_url, referer=referer, timeout=DETAIL_TIMEOUT
+        )
+        if not result.ok:
+            logger.warning("详情页请求失败 %s: %s", detail_url, result.error)
+            return ""
+
+        try:
+            return parse_detail(result.content or "").get("summary", "")
+        except Exception as exc:  # 解析异常不影响弹窗展示
+            logger.exception("解析详情页失败: %s", exc)
+            return ""
 
     # ------------------------------------------------------------------
     @staticmethod

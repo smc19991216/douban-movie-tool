@@ -114,3 +114,55 @@ def _parse_item(item) -> Movie:
         genres=genres,
         release=release,
     )
+
+# ---------------------------------------------------------------------------
+# 详情页解析
+# ---------------------------------------------------------------------------
+def parse_detail(html: str) -> dict[str, str]:
+    """解析电影详情页，提取剧情简介等信息。
+
+    豆瓣简介有两种状态：
+    - 折叠状态：<span property="v:summary"> 简短版；
+    - 展开状态：<span class="all hidden"> 完整版。
+
+    Args:
+        html: 详情页 HTML。
+
+    Returns:
+        包含 summary 字段的字典；解析不到时 summary 为空字符串。
+    """
+    result = {"summary": ""}
+    if not html:
+        return result
+
+    soup = BeautifulSoup(html, "html.parser")
+
+    # 优先取完整版简介，其次折叠版
+    for selector in (
+        '#link-report-intra span.all.hidden',
+        'span.all.hidden',
+        '#link-report-intra [property="v:summary"]',
+        '[property="v:summary"]',
+        '#link-report .short',
+        '.related-info .indent',
+    ):
+        node = soup.select_one(selector)
+        if node is None:
+            continue
+        text = node.get_text("\n", strip=True)
+        text = _clean_summary(text)
+        if text:
+            result["summary"] = text
+            break
+
+    return result
+
+
+def _clean_summary(text: str) -> str:
+    """清洗简介文本：去掉多余空白与省略号占位。"""
+    lines = [line.strip() for line in text.splitlines()]
+    lines = [line for line in lines if line and line not in ("...", "…")]
+    cleaned = "\n".join(lines).strip()
+    if cleaned.endswith(("(展开全部)", "（展开全部）")):
+        cleaned = cleaned.rsplit("(", 1)[0].strip()
+    return cleaned

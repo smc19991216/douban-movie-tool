@@ -26,6 +26,14 @@ MAX_RETRIES = 1
 RETRY_WAIT = 2.0
 # 海报下载超时时间（秒）
 IMAGE_TIMEOUT = 15
+# 海报同时下载的最大并发数（避免一次性开启大量线程）
+POSTER_MAX_CONCURRENT = 4
+# 海报下载失败后的重试次数（不含首次）
+IMAGE_MAX_RETRIES = 2
+# 海报重试的递增等待基数（秒）：第 n 次重试等待 n * 该值
+IMAGE_RETRY_WAIT = 1.0
+# 详情页请求超时时间（秒）
+DETAIL_TIMEOUT = 15
 
 # 豆瓣根域名
 DOUBAN_MOVIE_BASE = "https://movie.douban.com"
@@ -77,3 +85,5 @@ CITY_LIST: list[str] = list(CITY_SLUGS)
 TEXT_NO_POSTER = "暂无海报"
 TEXT_NO_RATING = "暂无评分"
 TEXT_NO_SUMMARY = "暂无剧情简介"
+TEXT_LOADING_POSTER = "海报加载中…"
+TEXT_LOADING_SUMMARY = "正在加载剧情简介…"
