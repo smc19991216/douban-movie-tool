@@ -86,11 +86,14 @@ def _parse_item(item) -> Movie:
     if img is not None:
         poster = (img.get("src") or img.get("data-src") or "").strip()
 
-    # 详情页链接
+    # 详情页链接：优先 a[href*=subject]（真实热映页的标题链接没有 stitle class），
+    # 其次带 .stitle 的链接
     detail_url = ""
-    link = item.select_one("a.stitle, a[href*='subject']")
+    link = item.select_one("a[href*='subject']") or item.select_one("a.stitle")
     if link is not None:
         detail_url = (link.get("href") or "").strip()
+        # 去掉 ?from=playing_poster 之类的追踪参数，便于缓存与同源比对
+        detail_url = detail_url.split("?")[0]
 
     # 简介：summary 区块文字
     summary = _text(item.select_one(".summary, .intro, p"))
@@ -113,6 +116,7 @@ def _parse_item(item) -> Movie:
         actors=actors,
         genres=genres,
         release=release,
+        subject_id=(item.get("data-subject") or "").strip(),
     )
 
 # ---------------------------------------------------------------------------
@@ -137,14 +141,24 @@ def parse_detail(html: str) -> dict[str, str]:
 
     soup = BeautifulSoup(html, "html.parser")
 
-    # 优先取完整版简介，其次折叠版
+    # 优先取完整版简介，其次折叠版。
+    # 注意：PC 详情页的容器 id 实际是 link-report_intra（下划线），
+    # 历史上也出现过 link-report-intra（连字符），两种都保留；
+    # 移动端页面（m.douban.com）的简介在 .subject-intro .bd 下。
     for selector in (
+        '#link-report_intra span.all.hidden',
         '#link-report-intra span.all.hidden',
         'span.all.hidden',
+        '#link-report_intra [property="v:summary"]',
         '#link-report-intra [property="v:summary"]',
         '[property="v:summary"]',
+        '#link-report_intra .short',
+        '#link-report-intra .short',
         '#link-report .short',
         '.related-info .indent',
+        '.subject-intro .bd',
+        '#link-report_intra',
+        '#link-report-intra',
     ):
         node = soup.select_one(selector)
         if node is None:
@@ -163,6 +177,7 @@ def _clean_summary(text: str) -> str:
     lines = [line.strip() for line in text.splitlines()]
     lines = [line for line in lines if line and line not in ("...", "…")]
     cleaned = "\n".join(lines).strip()
-    if cleaned.endswith(("(展开全部)", "（展开全部）")):
-        cleaned = cleaned.rsplit("(", 1)[0].strip()
+    for marker in ("(展开全部)", "（展开全部）"):
+        if cleaned.endswith(marker):
+            cleaned = cleaned[: -len(marker)].strip()
     return cleaned

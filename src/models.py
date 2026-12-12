@@ -30,6 +30,7 @@ class Movie:
     actors: str = ""
     genres: str = ""
     release: str = ""
+    subject_id: str = ""
 
     def info_line(self) -> str:
         """拼装一行简要信息（导演 / 主演 / 类型），空字段自动跳过。"""
@@ -58,8 +59,19 @@ class FetchResult:
     movies: list[Movie] = field(default_factory=list)
     error: str = ""
     is_empty: bool = False
+    parse_failed: bool = False
+    anti_bot: bool = False
 
     @property
     def ok(self) -> bool:
         """是否成功拿到数据。"""
-        return not self.error and not self.is_empty
+        return not self.error and not self.is_empty and not self.parse_failed
+
+    @property
+    def error_kind(self) -> str:
+        """错误分类：network（网络失败）/ anti_bot（被反爬）/ parse（页面改版解析为空）。"""
+        if self.parse_failed:
+            return "parse"
+        if self.error:
+            return "anti_bot" if self.anti_bot else "network"
+        return ""

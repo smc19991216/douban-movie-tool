@@ -55,6 +55,13 @@ def random_user_agent() -> str:
     return random.choice(USER_AGENTS)
 
 
+# 移动端站点（m.douban.com）需要移动端 UA，否则会被反爬拦截页拦截
+MOBILE_USER_AGENT = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+)
+
+
 # ---------------------------------------------------------------------------
 # 城市配置
 # ---------------------------------------------------------------------------
