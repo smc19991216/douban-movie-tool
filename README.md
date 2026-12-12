@@ -19,6 +19,7 @@
   - 无评分 → 显示「暂无评分」
 - **详情弹窗**：点击卡片弹出，展示海报、片名、评分、导演/主演/类型、剧情简介
 - **网络健壮性**：加载动画、超时 / 反爬 / 接口异常 / 空数据均有友好提示，异常不崩溃
+- **访问受限降级**：切换城市遇到反爬限制时，自动展示该城市上次成功加载的本地缓存（`.cache/city_cache.json`），状态栏注明缓存时间；无缓存时给出稍后重试的提示
 - **深色主题**：圆角卡片、统一间距、滚动区域自适应
 - **海报异步加载**：携带图片专用请求头与 Referer 规避防盗链，失败按递增间隔重试，加载中 / 成功 / 失败状态实时刷新 UI；最终失败回退「暂无海报」
 - **详情简介按需抓取**：点击卡片后单独请求该电影详情页解析剧情简介，解析失败才显示「暂无剧情简介」（结果带缓存）
@@ -79,18 +80,21 @@ douban-movie-tool/
 
 ### 1. 环境要求
 
-- Windows 10 / 11
+- Windows 10 / 11（也兼容 macOS / Linux，仅界面字体表现略有差异）
 - Python 3.10+（建议 3.11）
+- 依赖：`PyQt6`、`requests`、`beautifulsoup4`（打包另需 `pyinstaller`），见 `requirements.txt`
 
-### 2. 安装依赖
+### 2. 创建虚拟环境并安装依赖
 
-```bash
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
 ### 3. 启动
 
-```bash
+```powershell
 python src/main.py
 ```
 
@@ -100,20 +104,21 @@ python src/main.py
 
 项目已提供 `douban-movie-tool.spec`，在项目根目录执行：
 
-```bash
+```powershell
 python -m pip install -r requirements.txt
-pyinstaller douban-movie-tool.spec
+python -m PyInstaller --noconfirm douban-movie-tool.spec
 ```
 
-输出：`dist/豆瓣热映电影工具.exe`（单文件、无控制台窗口，约 35 MB）。
+输出：`dist/豆瓣热映电影工具.exe`（单文件、无控制台窗口，约 37 MB）。
 
 也可不用 spec 直接打包：
 
-```bash
-pyinstaller --noconfirm --onefile --windowed --name "豆瓣热映电影工具" --paths src src/main.py
+```powershell
+python -m PyInstaller --noconfirm --onefile --windowed --name "豆瓣热映电影工具" --paths src src/main.py
 ```
 
 > 修改源码或依赖后需重新打包；打包时 `--paths src` 不可省略，否则会找不到项目模块。
+> `build/`、`dist/` 和 `*.spec.bak` 都是打包产物，已被 `.gitignore` 忽略，不需要提交。
 
 ---
 

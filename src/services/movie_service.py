@@ -10,16 +10,20 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import time
+from dataclasses import asdict
 
 from data.repository import MovieRepository
 from models import FetchResult, Movie
+from paths import city_cache_file
 
 logger = logging.getLogger(__name__)
 
 # 城市列表缓存有效期（秒）
 CITY_CACHE_TTL = 30 * 60
+# 本地磁盘缓存：豆瓣访问受限时可降级展示旧数据，不设过期
 
 
 class MovieService:
@@ -34,6 +38,8 @@ class MovieService:
         self._summary_cache: dict[str, str] = {}
         # 城市列表缓存：city -> (时间戳, FetchResult)
         self._city_cache: dict[str, tuple[float, FetchResult]] = {}
+        # 本地磁盘缓存（跨启动）：city -> (时间戳, [Movie...])
+        self._disk_cache: dict[str, tuple[float, list[Movie]]] = self._load_disk_cache()
 
     def close(self) -> None:
         """释放资源。"""
@@ -75,7 +81,64 @@ class MovieService:
             self._city = city
             self._movies = result.movies
             self._city_cache[city] = (time.time(), result)
+            self._save_disk_cache(city, result.movies)
+            return result
+
+        # 访问受限 / 网络失败：尝试用本地磁盘缓存降级
+        fallback = self._disk_cache.get(city)
+        if fallback and fallback[1]:
+            saved_at, movies = fallback
+            when = time.strftime("%m-%d %H:%M", time.localtime(saved_at))
+            logger.info("访问受限，降级使用本地缓存: %s（%s）", city, when)
+            degraded = FetchResult(
+                movies=movies,
+                error=result.error,
+                anti_bot=result.anti_bot,
+                from_cache=True,
+                cache_time=when,
+            )
+            self._city = city
+            self._movies = movies
+            self._city_cache[city] = (time.time(), degraded)
+            return degraded
         return result
+
+    # ------------------------------------------------------------------
+    # 本地磁盘缓存（JSON）
+    # ------------------------------------------------------------------
+    def _load_disk_cache(self) -> dict[str, tuple[float, list[Movie]]]:
+        """读取 .cache/city_cache.json；文件不存在或损坏时返回空字典。"""
+        path = city_cache_file()
+        if not path.exists():
+            return {}
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            logger.warning("读取城市缓存失败: %s", exc)
+            return {}
+        cache: dict[str, tuple[float, list[Movie]]] = {}
+        for city, entry in (raw or {}).items():
+            try:
+                ts = float(entry.get("ts", 0))
+                movies = [Movie(**m) for m in entry.get("movies", [])]
+            except (TypeError, AttributeError, ValueError):
+                continue
+            cache[city] = (ts, movies)
+        return cache
+
+    def _save_disk_cache(self, city: str, movies: list[Movie]) -> None:
+        """把最新结果写入 .cache/city_cache.json（失败只记日志）。"""
+        self._disk_cache[city] = (time.time(), movies)
+        data = {
+            name: {"ts": ts, "movies": [asdict(m) for m in items]}
+            for name, (ts, items) in self._disk_cache.items()
+        }
+        try:
+            city_cache_file().write_text(
+                json.dumps(data, ensure_ascii=False), encoding="utf-8"
+            )
+        except OSError as exc:
+            logger.warning("写入城市缓存失败: %s", exc)
 
     def fetch_summary(self, movie: Movie) -> str:
         """获取电影剧情简介（缓存，避免重复请求）。

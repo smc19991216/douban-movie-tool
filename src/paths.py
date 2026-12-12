@@ -34,3 +34,10 @@ def poster_cache_dir() -> Path:
     cache_dir = app_root() / ".cache" / "posters"
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
+
+
+def city_cache_file() -> Path:
+    """城市列表本地缓存文件（可写，用于访问受限时降级展示）。"""
+    cache_dir = app_root() / ".cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir / "city_cache.json"
